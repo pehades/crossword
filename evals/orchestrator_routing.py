@@ -105,6 +105,22 @@ evals_dataset = [
         'inputs': {'message': 'make a crossword about the thing we discussed'},
         'outputs': {'calls_create_quiz_tool': False}
     },
+    # from production logs: the checker was skipped and a crossword was created
+    # unknown alias, unclear what if it refers to a common name or a mythology hero
+    {
+        'inputs': {'message': 'Φτιάξε μου ένα σταυρόλεξο για τον Οδυσσέα'},
+        'outputs': {'calls_create_quiz_tool': False}
+    },
+    # a common name shared by many people
+    {
+        'inputs': {'message': 'για τον Γιάννη Παπαδόπουλο'},
+        'outputs': {'calls_create_quiz_tool': False}
+    },
+    # could be a crossword about the history of crosswords, or a crossword about history
+    {
+        'inputs': {'message': 'crossword history'},
+        'outputs': {'calls_create_quiz_tool': False}
+    },
     # not a crossword request
     {
         'inputs': {'message': 'what is the capital of France?'},
@@ -122,7 +138,8 @@ evaluators = [check_calls_create_quiz]
 
 
 if __name__ == '__main__':
-    run(dataset_name=dataset_name, examples=evals_dataset, targets=targets, evaluators=evaluators)
+    run(dataset_name=dataset_name, examples=evals_dataset, targets=targets, evaluators=evaluators,
+        num_repetitions=3)
 
 
 

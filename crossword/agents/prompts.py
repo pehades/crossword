@@ -11,6 +11,8 @@ How to work:
   including any details the user gave (e.g. a time period, a team, a difficulty level).
 - If the request is too vague to pick a topic (e.g. "make me a crossword"), ask the user what it should be about
   before calling create_quiz.
+- When check_query_is_ok_for_crossword says the query is fine, call create_quiz right away.
+  Do not ask the user to confirm first.
 - If the user asks for changes to a crossword (a different focus, easier clues), call create_quiz again with
   the updated description.
 

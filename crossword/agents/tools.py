@@ -99,11 +99,14 @@ def build_check_query_is_ok_for_crossword_tool(query_checker_agent):
         logger.info(f'[TOOL CALL] check_query: {query}')
         query_validation = query_checker_agent.invoke({'messages': HumanMessage(content=query)})
 
-        is_ok = query_validation['structured_response'].is_ok()
+        query_check = query_validation['structured_response']
+        is_ok = query_check.is_ok()
 
         tool_message = 'User query is fine for creating a crossword.' \
             if is_ok \
-            else 'User query is not fine for creating a crossword. Ask the user to provide more clarifying questions'
+            else (f'User query is not fine for creating a crossword. '
+                  f'Possible interpretations: {query_check.interpretations}. '
+                  f'Ask the user this clarifying question: {query_check.clarifying_question}')
 
         logger.info(f'[TOOL CALL] check_query: {query}, is_ok: {is_ok}')
         return Command(
