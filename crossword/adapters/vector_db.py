@@ -52,6 +52,13 @@ class VectorDB:
             where={'result_id': {'$in': result_ids}}
         )
 
+        chunk_ids, documents, metadatas = results['ids'][0], results['documents'][0], results['metadatas'][0]
+        if not documents:
+            return []
+
+        # one batched call instead of one call per document
+        scores = self.reranker.predict([(query, d) for d in documents])
+
         documents_with_relevancy_score = [
             DBDocument.model_validate(
                 {
@@ -60,9 +67,9 @@ class VectorDB:
                     'url': metadata['url'],
                     'query': query,
                     'document': d,
-                    'score': float(self.reranker.predict((query, d)))
+                    'score': float(score)
                 }
-            ) for chunk_id, d, metadata in zip(results['ids'][0], results['documents'][0], results['metadatas'][0])
+            ) for chunk_id, d, metadata, score in zip(chunk_ids, documents, metadatas, scores)
         ]
 
         return sorted(documents_with_relevancy_score, key=lambda x: x.score, reverse=True)
