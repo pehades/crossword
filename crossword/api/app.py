@@ -35,9 +35,10 @@ rate_limiter = RateLimiter(n_requests_allowed=45, window_seconds=3600 * 6)
 def chat(chat_request: ChatRequest, request: Request):
     thread_id = chat_request.thread_id if chat_request.thread_id else str(uuid.uuid4())
     orchestrator_agent = app.state.orchestrator_agent
-    logger.info(f'Chat request from {request.client.host}, thread {thread_id}: {chat_request.message[:100]}')
+    logger.info(f'Chat request from {request.client.host}, thread {thread_id}: {chat_request.message}')
 
     yield ChatStreamEvent(thread_id=thread_id)
+    answer = ''
     try:
         for mode, chunk in orchestrator_agent.stream(
                 {'messages': [HumanMessage(content=chat_request.message)]},
@@ -47,6 +48,7 @@ def chat(chat_request: ChatRequest, request: Request):
             if mode == 'messages':
                 token, metadata = chunk
                 if token.content and metadata['langgraph_node'] == 'model' and '|' not in metadata.get('checkpoint_ns', ''):
+                    answer += token.content
                     yield ChatStreamEvent(message=token.content)
             if mode == 'updates':
                 for node, update in chunk.items():
@@ -57,8 +59,10 @@ def chat(chat_request: ChatRequest, request: Request):
                         if isinstance(item, dict) and item.get('crossword'):
                             logger.info(f'Sending crossword for thread {thread_id}')
                             yield ChatStreamEvent(crossword=item['crossword'])
+        logger.info(f'Chat answer for thread {thread_id}: {answer}')
         logger.info(f'Chat finished for thread {thread_id}')
     except Exception as exc:
+        logger.info(f'Partial chat answer for thread {thread_id}: {answer}')
         logger.exception(f'Chat failed for thread {thread_id}')
         yield ChatStreamEvent(message='', error=str(exc))
 
