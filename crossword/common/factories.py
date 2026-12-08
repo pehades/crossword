@@ -4,6 +4,7 @@ from functools import cache
 import chromadb
 from dotenv import load_dotenv
 from langchain.agents import create_agent
+from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
@@ -113,7 +114,12 @@ class AgentsFactory:
                 build_web_search_tool(AdaptersFactory.get_web_search_engine()),
             ],
             state_schema=QuizState,
-            response_format=Quiz
+            response_format=Quiz,
+            middleware=[
+                ToolCallLimitMiddleware(tool_name='web_search_tool', run_limit=3, exit_behavior='continue'),
+                ToolCallLimitMiddleware(tool_name='wikipedia_search', run_limit=5, exit_behavior='continue'),
+                ToolCallLimitMiddleware(tool_name='lookup_facts', run_limit=10, exit_behavior='continue'),
+            ]
         )
 
     @classmethod

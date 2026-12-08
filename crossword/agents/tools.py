@@ -77,6 +77,15 @@ def build_create_quiz_tool(quiz_agent, crossword_builder: CrossWordBuilder):
         quiz = qa_pairs['structured_response']
         logger.info(f'[TOOL CALL] Quiz created with {len(quiz.items) if quiz is not None else str(None)} questions')
 
+        if quiz is None:
+            return Command(
+                update={
+                    'messages': [ToolMessage('Could not create a crossword for this topic. '
+                                             'Tell the user and ask them to rephrase or pick a different topic.',
+                                             tool_call_id=runtime.tool_call_id)],
+                }
+            )
+
         return Command(
             update={
                 'messages': [ToolMessage('quiz_agent called', tool_call_id=runtime.tool_call_id)],
