@@ -19,7 +19,7 @@ from crossword.business_logic.crossword_builder import CrossWordBuilder
 from crossword.business_logic.models import Quiz, QueryCheck
 from crossword.common.env_config import EnvConfig
 from crossword.adapters.web_search import WebSearchEngine
-from crossword.agents.tools import build_lookup_facts_tool, build_web_search_tool, build_wikipedia_tool, \
+from crossword.agents.tools import build_lookup_facts_tool, build_search_tool, \
     build_create_quiz_tool, build_check_query_is_ok_for_crossword_tool
 
 
@@ -105,13 +105,22 @@ class AgentsFactory:
 
     @classmethod
     def get_quiz_agent(cls):
+        vector_db = AdaptersFactory.get_vector_db()
         return create_agent(
             model=LLMFactory.get_chat_model(),
             system_prompt=QUIZ_AGENT_PROMPT,
             tools=[
-                build_wikipedia_tool(AdaptersFactory.get_wikipedia_search()),
-                build_lookup_facts_tool(AdaptersFactory.get_vector_db()),
-                build_web_search_tool(AdaptersFactory.get_web_search_engine()),
+                build_search_tool(
+                    AdaptersFactory.get_wikipedia_search(), vector_db, 'wikipedia_search',
+                    "Search Wikipedia with short keywords. Returns the beginning of the matching articles; "
+                    "use lookup_facts for details."
+                ),
+                build_lookup_facts_tool(vector_db),
+                build_search_tool(
+                    AdaptersFactory.get_web_search_engine(), vector_db, 'web_search_tool',
+                    "Search the web for up-to-date information. Returns the beginning of the matching pages; "
+                    "use lookup_facts for details."
+                ),
             ],
             state_schema=QuizState,
             response_format=Quiz,

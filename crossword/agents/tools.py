@@ -5,7 +5,6 @@ from langgraph.types import Command
 
 from crossword.adapters.base_search import BaseSearch
 from crossword.adapters.vector_db import VectorDB
-from crossword.adapters.wikipedia_search import Wikipedia
 from crossword.business_logic.crossword_builder import CrossWordBuilder
 from crossword.common.logger import create_logger
 
@@ -15,20 +14,31 @@ PREVIEW_CHARS = 500
 TOP_K_FACTS = 5
 
 
-def build_wikipedia_tool(wikipedia: Wikipedia) -> BaseTool:
+def build_search_tool(search: BaseSearch, vector_db: VectorDB, name: str, description: str) -> BaseTool:
+    """
+    Builds a search tool for any search source.
 
-    @tool
-    def wikipedia_search(query: str, runtime: ToolRuntime) -> Command:
-        """Search Wikipedia with short keywords. Returns the beginning of the matching articles; use lookup_facts for details."""
-        logger.info(f'[TOOL CALL] wikipedia_search: {query}')
-        results = wikipedia.search(query)
-        preview = "\n\n".join(f"# {result.title}\n{result.content[:PREVIEW_CHARS]}" for result in results)
+    All search tools are built here, so that every source indexes its results in the vector db right after the
+    search. Indexing there instead of in lookup_facts means each result is embedded once, when it is found,
+    and not again by every parallel lookup_facts call. A new search source only needs a BaseSearch and a call
+    to this builder to be indexed too.
+    """
+
+    @tool(name, description=description)
+    def search_tool(query: str, runtime: ToolRuntime) -> Command:
+        logger.info(f'[TOOL CALL] {name}: {query}')
+        results = search.search(query)
+        vector_db.insert(results)
         return Command(update={
             'search_results': {result.id: result for result in results},
-            'messages': [ToolMessage(preview or "No results.", tool_call_id=runtime.tool_call_id)],
+            'messages': [ToolMessage(
+                "\n\n".join(f"# {result.title}\n{result.content[:PREVIEW_CHARS]}" for result in results)
+                or "No results.",
+                tool_call_id=runtime.tool_call_id
+            )],
         })
 
-    return wikipedia_search
+    return search_tool
 
 
 def build_lookup_facts_tool(vector_db: VectorDB) -> BaseTool:
@@ -38,30 +48,12 @@ def build_lookup_facts_tool(vector_db: VectorDB) -> BaseTool:
         """Retrieve the most relevant passages for a specific question from everything found so far with wikipedia_search and web_search_tool."""
         logger.info(f'[TOOL CALL] lookup_facts: {query}')
         search_results = runtime.state.get('search_results', {})
-        vector_db.insert(list(search_results.values()))
-
         documents = vector_db.query(query, result_ids=list(search_results))[:TOP_K_FACTS]
         if not documents:
             return "No facts found. Search with wikipedia_search or web_search_tool first."
         return "\n\n---\n\n".join([d.model_dump_json() for d in documents])
 
     return lookup_facts
-
-
-def build_web_search_tool(web_search: BaseSearch) -> BaseTool:
-
-    @tool
-    def web_search_tool(query: str, runtime: ToolRuntime) -> Command:
-        """Search the web for up-to-date information. Returns the beginning of the matching pages; use lookup_facts for details."""
-        logger.info(f'[TOOL CALL] web_search_tool: {query}')
-        results = web_search.search(query)
-        preview = "\n\n".join(f"# {result.title} ({result.id})\n{result.content[:PREVIEW_CHARS]}" for result in results)
-        return Command(update={
-            'search_results': {result.id: result for result in results},
-            'messages': [ToolMessage(preview or "No results.", tool_call_id=runtime.tool_call_id)],
-        })
-
-    return web_search_tool
 
 
 def build_create_quiz_tool(quiz_agent, crossword_builder: CrossWordBuilder):

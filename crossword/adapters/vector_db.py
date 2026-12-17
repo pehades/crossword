@@ -1,4 +1,6 @@
 import chromadb
+from chromadb import EmbeddingFunction
+from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from langchain_text_splitters import RecursiveCharacterTextSplitter, TextSplitter
 
 from crossword.business_logic.models import DBDocument, SearchResult
@@ -10,10 +12,21 @@ class VectorDB:
             self,
             client: chromadb.ClientAPI,
             splitter: TextSplitter | None = None,
-            reranker=None
+            reranker=None,
+            embedding_function: EmbeddingFunction | None = None
     ):
         self.client = client
-        self.collection = self.client.get_or_create_collection('search_results', metadata={"hnsw:space": "cosine"})
+
+        # the model is downloaded (if missing) and loaded on the first call, not on construction,
+        # so warm it up here instead of on the first lookup_facts
+        self.embedding_function = embedding_function or DefaultEmbeddingFunction()
+        self.embedding_function(['warmup'])
+
+        self.collection = self.client.get_or_create_collection(
+            'search_results',
+            metadata={"hnsw:space": "cosine"},
+            embedding_function=self.embedding_function
+        )
 
         self.splitter = splitter or RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
 
