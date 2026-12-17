@@ -61,7 +61,7 @@ class VectorDB:
 
         results = self.collection.query(
             query_texts=[query],
-            n_results=20,
+            n_results=10,
             where={'result_id': {'$in': result_ids}}
         )
 

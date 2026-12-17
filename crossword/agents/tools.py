@@ -11,7 +11,7 @@ from crossword.common.logger import create_logger
 logger = create_logger(__name__)
 
 PREVIEW_CHARS = 500
-TOP_K_FACTS = 5
+TOP_K_FACTS = 3
 
 
 def build_search_tool(search: BaseSearch, vector_db: VectorDB, name: str, description: str) -> BaseTool:
