@@ -5,7 +5,7 @@ import uvicorn
 from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.sse import EventSourceResponse
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessageChunk, HumanMessage
 
 from crossword.api.rate_limit import RateLimiter
 from crossword.common.factories import AgentsFactory, ConfigFactory
@@ -42,7 +42,7 @@ def chat(chat_request: ChatRequest, request: Request):
     try:
         # tools write their status with runtime.stream_writer ('custom' mode); subgraphs=True also streams
         # the writes of the tools of the agents called inside tools (e.g. the quiz agent's searches)
-        for _namespace, mode, chunk in orchestrator_agent.stream(
+        for namespace, mode, chunk in orchestrator_agent.stream(
                 {'messages': [HumanMessage(content=chat_request.message)]},
                 config={'configurable': {'thread_id': thread_id}},
                 stream_mode=['messages', 'updates', 'custom'],
@@ -52,7 +52,10 @@ def chat(chat_request: ChatRequest, request: Request):
                 yield ChatStreamEvent(status=chunk['status'])
             if mode == 'messages':
                 token, metadata = chunk
-                if token.content and metadata['langgraph_node'] == 'model' and '|' not in metadata.get('checkpoint_ns', ''):
+                # only the orchestrator's own answer: not the nested agents (non-empty namespace), and not the
+                # ToolMessages of structured output ("Returning structured response: ...")
+                if (not namespace and isinstance(token, AIMessageChunk) and token.content
+                        and metadata['langgraph_node'] == 'model'):
                     answer += token.content
                     yield ChatStreamEvent(message=token.content)
             if mode == 'updates':
