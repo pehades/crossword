@@ -40,11 +40,16 @@ def chat(chat_request: ChatRequest, request: Request):
     yield ChatStreamEvent(thread_id=thread_id)
     answer = ''
     try:
-        for mode, chunk in orchestrator_agent.stream(
+        # tools write their status with runtime.stream_writer ('custom' mode); subgraphs=True also streams
+        # the writes of the tools of the agents called inside tools (e.g. the quiz agent's searches)
+        for _namespace, mode, chunk in orchestrator_agent.stream(
                 {'messages': [HumanMessage(content=chat_request.message)]},
                 config={'configurable': {'thread_id': thread_id}},
-                stream_mode=['messages', 'updates']
+                stream_mode=['messages', 'updates', 'custom'],
+                subgraphs=True
         ):
+            if mode == 'custom':
+                yield ChatStreamEvent(status=chunk['status'])
             if mode == 'messages':
                 token, metadata = chunk
                 if token.content and metadata['langgraph_node'] == 'model' and '|' not in metadata.get('checkpoint_ns', ''):
@@ -54,8 +59,6 @@ def chat(chat_request: ChatRequest, request: Request):
                 for node, update in chunk.items():
                     items = update if isinstance(update, list) else [update]
                     for item in items:
-                        if node == 'model' and isinstance(item, dict) and item.get('messages') and item['messages'][-1].tool_calls:
-                            yield ChatStreamEvent(status='Researching the topic and building your crossword...')
                         if isinstance(item, dict) and item.get('crossword'):
                             logger.info(f'Sending crossword for thread {thread_id}')
                             yield ChatStreamEvent(crossword=item['crossword'])

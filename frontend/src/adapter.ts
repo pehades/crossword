@@ -48,8 +48,9 @@ export function createAdapter(onCrossword: (crossword: Crossword) => void): Chat
 
       let text = ''
       let status = 'Thinking...'
-      // show the status until the first real token arrives
-      yield { content: [{ type: 'text', text: `_${status}_` }] }
+      // the latest status is shown under the text, until new text arrives
+      const render = () => [text, status && `_${status}_`].filter(Boolean).join('\n\n')
+      yield { content: [{ type: 'text', text: render() }] }
       while (true) {
         while (queue.length) {
           const event = queue.shift()!
@@ -57,11 +58,17 @@ export function createAdapter(onCrossword: (crossword: Crossword) => void): Chat
           if (event.crossword) onCrossword(event.crossword)
           if (event.error) throw new Error(event.error)
           if (event.status) status = event.status
-          if (event.message) text += event.message
-          yield { content: [{ type: 'text', text: text || `_${status}_` }] }
+          if (event.message) {
+            text += event.message
+            status = ''
+          }
+          yield { content: [{ type: 'text', text: render() }] }
         }
         if (failure) throw failure
-        if (done) return
+        if (done) {
+          if (status) yield { content: [{ type: 'text', text }] }
+          return
+        }
         await new Promise<void>((resolve) => (wake = resolve))
       }
     },

@@ -27,6 +27,7 @@ def build_search_tool(search: BaseSearch, vector_db: VectorDB, name: str, descri
     @tool(name, description=description)
     def search_tool(query: str, runtime: ToolRuntime) -> Command:
         logger.info(f'[TOOL CALL] {name}: {query}')
+        runtime.stream_writer({'status': f'Searching: {query}'})
         results = search.search(query)
         vector_db.insert(results)
         return Command(update={
@@ -47,6 +48,7 @@ def build_lookup_facts_tool(vector_db: VectorDB) -> BaseTool:
     def lookup_facts(query: str, runtime: ToolRuntime) -> str:
         """Retrieve the most relevant passages for a specific question from everything found so far with wikipedia_search and web_search_tool."""
         logger.info(f'[TOOL CALL] lookup_facts: {query}')
+        runtime.stream_writer({'status': f'Looking up: {query}'})
         search_results = runtime.state.get('search_results', {})
         documents = vector_db.query(query, result_ids=list(search_results))[:TOP_K_FACTS]
         if not documents:
@@ -65,6 +67,7 @@ def build_create_quiz_tool(quiz_agent, crossword_builder: CrossWordBuilder):
         """
 
         logger.info(f'[TOOL CALL] create_quiz: {query}')
+        runtime.stream_writer({'status': 'Researching the topic and building your crossword...'})
         qa_pairs = quiz_agent.invoke({'messages': HumanMessage(content=query)})
         quiz = qa_pairs['structured_response']
         logger.info(f'[TOOL CALL] Quiz created with {len(quiz.items) if quiz is not None else str(None)} questions')
@@ -98,6 +101,7 @@ def build_check_query_is_ok_for_crossword_tool(query_checker_agent):
         a valid and interesting crossword/quiz.
         """
         logger.info(f'[TOOL CALL] check_query: {query}')
+        runtime.stream_writer({'status': 'Checking the topic...'})
         query_validation = query_checker_agent.invoke({'messages': HumanMessage(content=query)})
 
         query_check = query_validation['structured_response']
