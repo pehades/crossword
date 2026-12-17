@@ -13,9 +13,11 @@ class VectorDB:
             client: chromadb.ClientAPI,
             splitter: TextSplitter | None = None,
             reranker=None,
-            embedding_function: EmbeddingFunction | None = None
+            embedding_function: EmbeddingFunction | None = None,
+            max_indexed_chars: int = 30_000
     ):
         self.client = client
+        self.max_indexed_chars = max_indexed_chars
 
         # the model is downloaded (if missing) and loaded on the first call, not on construction,
         # so warm it up here instead of on the first lookup_facts
@@ -43,7 +45,9 @@ class VectorDB:
         return bool(self.collection.get(where={'result_id': result.id}, limit=1)['ids'])
 
     def index(self, result: SearchResult) -> None:
-        chunks = self.splitter.split_text(result.content)
+        # embedding is the slowest part of a search, and most cited facts are near the top of an article,
+        # so only the beginning of long articles is indexed
+        chunks = self.splitter.split_text(result.content[:self.max_indexed_chars])
         if not chunks:
             return
 
